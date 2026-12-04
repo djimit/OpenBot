@@ -93,7 +93,7 @@
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.4",
     "@vitejs/plugin-react": "^5.2.0",
-    "electron": "43.8.1",
+    "electron": "43.9.1",
     "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
     "esbuild": "^0.25.12",
@@ -107,7 +107,7 @@
   "allowScripts": {
     "esbuild@0.25.12": true,
     "esbuild@0.28.2": true,
-    "electron@43.8.1": true
+    "electron@43.9.1": true
   },
   "overrides": {
     "undici@^6": "6.29.1",
