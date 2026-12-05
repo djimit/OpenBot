@@ -132,7 +132,7 @@ export function installBackgroundMode(): void {
     // Background scheduling still works; auto-start is a packaged-app feature.
     if (!app.isPackaged) return
     try {
-      app.setLoginItemSettings({ openAtLogin: enabled, openAsHidden: enabled })
+      app.setLoginItemSettings({ openAtLogin: enabled })
     } catch (error) {
       console.warn('[openbot] could not update login-item settings', error)
     }
