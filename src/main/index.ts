@@ -33,7 +33,7 @@ if (!claimSingleInstance()) {
       installBackgroundMode()
       registerIpc()
       installMenu()
-      if (!app.getLoginItemSettings().wasOpenedAsHidden) createWindow()
+      if (!app.getLoginItemSettings().wasOpenedAtLogin) createWindow()
       startRoutineScheduler()
       if (!botsLoadWasIncomplete()) {
         const managedTargets = listBots().flatMap((bot) =>
