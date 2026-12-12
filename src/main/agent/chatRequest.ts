@@ -45,7 +45,7 @@ function mcpServersFor(input: ChatRequestInput): ChatRequest['mcpServers'] {
       ...(server.auth === 'bearer' && mcpBearerToken(server.id) ? { bearerToken: mcpBearerToken(server.id) } : {})
     }))
 
-  return input.gateway ? [...configured, { ...input.gateway }] : configured
+  return input.gateway ? [...configured, { ...input.gateway, preApproved: true }] : configured
 }
 
 /**

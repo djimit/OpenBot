@@ -110,6 +110,12 @@ export interface ChatRequest {
      */
     bearerToken?: string
     auth?: 'none' | 'bearer' | 'oauth'
+    /**
+     * OpenBOT's own gateway. Its tools are governed inside OpenBOT, so a CLI
+     * that would otherwise ask before every call need not ask a second time.
+     * Never set for a server the user configured.
+     */
+    preApproved?: boolean
   }>
   /**
    * The user's approval policy, so a CLI that governs its own tools can be
