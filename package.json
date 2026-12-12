@@ -36,7 +36,8 @@
     "vm-daemon": "node out/main/vmDaemon.js",
     "dist": "node -e \"require('electron')\" && electron-vite build && electron-builder --mac",
     "pack": "node -e \"require('electron')\" && electron-vite build && electron-builder --mac --dir",
-    "typecheck": "tsc --noEmit -p tsconfig.json"
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "smoke:adapters": "esbuild scripts/adapter-smoke.ts --bundle --platform=node --format=esm --log-level=warning --outfile=out/adapter-smoke.mjs && node out/adapter-smoke.mjs"
   },
   "build": {
     "appId": "com.openbot.app",

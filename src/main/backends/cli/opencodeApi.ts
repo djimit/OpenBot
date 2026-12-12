@@ -66,7 +66,7 @@ export async function sendPrompt(
   const res = await fetch(joinUrl(baseUrl, `/api/session/${sessionId}/prompt`), {
     method: 'POST',
     headers: { 'content-type': 'application/json', ...headers },
-    body: JSON.stringify({ prompt: { text } }),
+    body: JSON.stringify({ text }),
     signal
   })
   const body = await res.text().catch(() => '')
@@ -104,7 +104,7 @@ export async function replyPermission(
     {
       method: 'POST',
       headers: { 'content-type': 'application/json', ...headers },
-      body: JSON.stringify({ reply }),
+      body: JSON.stringify({ decision: reply }),
       signal
     }
   )
@@ -127,7 +127,8 @@ export async function* streamEvents(
   if (!res.ok) throw new Error(`opencode event stream failed (HTTP ${res.status}).`)
   for await (const event of readSse(res)) {
     const parsed = safeJsonParse<OpencodeEvent>(event.data)
-    if (parsed?.type) yield parsed
+    // 1.x named these `session.next.*`; 2.x dropped the infix. Read both as 2.x.
+    if (parsed?.type) yield { ...parsed, type: parsed.type.replace(/^session\.next\./, 'session.') }
   }
 }
 

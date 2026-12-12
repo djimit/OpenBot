@@ -54,7 +54,9 @@ const APPROVAL_METHODS = [
   'item/fileChange/requestApproval',
   'item/permissions/requestApproval',
   'applyPatchApproval',
-  'execCommandApproval'
+  'execCommandApproval',
+  // How Codex asks before calling a tool on an MCP server (0.17x onwards).
+  'mcpServer/elicitation/request'
 ]
 
 interface ThreadStarted {
@@ -180,6 +182,15 @@ export async function* runCodexAppServer(run: AppServerRun): AsyncGenerator<Chat
     const started = await withDeadline(
       peer.request<ThreadStarted>('thread/start', {
         cwd: run.ctx.cwd,
+        /*
+         * Without these Codex applies ~/.codex/config.toml, and a user whose own
+         * default is `on-request` + `danger-full-access` got commands run with no
+         * approval request at all — OpenBOT's policy and denylist never saw them.
+         * `untrusted` makes Codex ask for everything but known-safe reads, and the
+         * answer then comes from OpenBOT's gate, whatever policy the user chose.
+         */
+        approvalPolicy: 'untrusted',
+        ...(run.req.readOnly ? { sandbox: 'read-only' } : {}),
         ...(run.ctx.model && run.ctx.model !== 'default' ? { model: run.ctx.model } : {})
       }),
       HANDSHAKE_TIMEOUT_MS,

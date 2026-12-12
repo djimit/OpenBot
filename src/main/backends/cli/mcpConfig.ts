@@ -165,6 +165,9 @@ export function codexMcpConfig(servers: McpServer[] | undefined): CodexMcpConfig
     if (server.transport === 'stdio' && server.args?.length) {
       entries.push(['args', tomlArray(server.args)])
     }
+    // The gateway approves its own tools; without this Codex asks first and,
+    // getting no answer it understands, reports every call as user-rejected.
+    if (server.preApproved) entries.push(['default_tools_approval_mode', tomlString('approve')])
     args.push('-c', `mcp_servers.${name}=${tomlTable(entries)}`)
   }
   return { args, env }

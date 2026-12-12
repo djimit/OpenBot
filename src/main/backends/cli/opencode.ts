@@ -10,9 +10,10 @@
  * so a local model configured inside opencode shows up here as just another slug.
  */
 
+import { randomBytes } from 'node:crypto'
 import { errorMessage } from '../httpErrors'
 import { inferVision, prettyLabel } from '../modelMeta'
-import type { Backend, BackendConfig, ChatChunk, ChatRequest, DetectResult, ModelInfo } from '../types'
+import type { Backend, BackendApprovalDecision, BackendConfig, ChatChunk, ChatRequest, DetectResult, ModelInfo } from '../types'
 import { detectAgentCli } from './detect'
 import {
   createSession,
@@ -36,7 +37,8 @@ export const OPENCODE_SPEC: AgentCliSpec = {
   id: 'opencode',
   displayName: 'OpenCode',
   defaultBinaryPath: 'opencode',
-  serverReadyPrefix: 'opencode server listening',
+  // 1.x printed `opencode server listening on …`; 2.x dropped the leading word.
+  serverReadyPrefix: 'server listening',
   dataDirectoryName: 'opencode',
   serverAuthUsername: 'opencode',
   install: {
@@ -84,11 +86,11 @@ function eventChunks(event: { type: string; data?: Record<string, unknown> }, se
   if (data.sessionID && data.sessionID !== sessionId) return []
 
   switch (event.type) {
-    case 'session.next.text.delta':
+    case 'session.text.delta':
       return typeof data.delta === 'string' && data.delta ? [{ type: 'text', delta: data.delta }] : []
-    case 'session.next.reasoning.delta':
+    case 'session.reasoning.delta':
       return typeof data.delta === 'string' && data.delta ? [{ type: 'reasoning', delta: data.delta }] : []
-    case 'session.next.tool.called': {
+    case 'session.tool.called': {
       const tool = typeof data.tool === 'string' ? data.tool : 'tool'
       const input = data.input && typeof data.input === 'object' ? JSON.stringify(data.input).slice(0, 120) : ''
       return [{ type: 'reasoning', delta: `⏺ ${tool}${input ? `(${input})` : ''}\n` }]
@@ -99,7 +101,7 @@ function eventChunks(event: { type: string; data?: Record<string, unknown> }, se
 }
 
 function failureOf(event: { type: string; data?: Record<string, unknown> }): string | null {
-  if (event.type !== 'session.next.step.failed' && event.type !== 'session.error') return null
+  if (event.type !== 'session.step.failed' && event.type !== 'session.execution.failed' && event.type !== 'session.error') return null
   const error = (event.data ?? {}).error
   if (typeof error === 'string') return error
   if (error && typeof error === 'object') {
@@ -160,7 +162,7 @@ async function answerPermission(
   baseUrl: string,
   headers: Record<string, string>,
   sessionId: string
-): Promise<boolean> {
+): Promise<false | BackendApprovalDecision> {
   const pending = permissionRequest(event, sessionId)
   if (!pending) return false
   // Shell denylisting must inspect the actual command, not a broad permission
@@ -188,14 +190,16 @@ async function answerPermission(
     decision === 'approve-always' ? 'always' : decision === 'approve' ? 'once' : 'reject',
     req.signal
   )
-  return true
+  return decision
 }
 
 async function* runTurn(req: ChatRequest, cfg: BackendConfig): AsyncGenerator<ChatChunk> {
   const opts = readCliOptions(cfg, req.cwd)
   const binaryPath = await resolveBinary(OPENCODE_SPEC, cfg)
   const ctx = runContext(req.model, opts)
-  const password = cfg.apiKey?.trim()
+  // OpenCode 2.x invents a password when none is given and only prints it to
+  // stdout, so an unauthenticated client is locked out. Mint our own instead.
+  const password = cfg.apiKey?.trim() || randomBytes(24).toString('base64url')
   const headers = opencodeHeaders(OPENCODE_SPEC.serverAuthUsername ?? 'opencode', password)
   const processConfig = opencodeProcessConfig(req)
 
@@ -209,13 +213,23 @@ async function* runTurn(req: ChatRequest, cfg: BackendConfig): AsyncGenerator<Ch
     const prompt = flattenTranscript(req.messages)
     await sendPrompt(server.baseUrl, headers, sessionId, prompt, withTimeout(req.signal, 30_000))
 
+    let rejected = false
     try {
       for await (const event of events) {
-        if (await answerPermission(req, event, server.baseUrl, headers, sessionId)) continue
+        const answered = await answerPermission(req, event, server.baseUrl, headers, sessionId)
+        if (answered) {
+          if (answered === 'reject') rejected = true
+          continue
+        }
         const failure = failureOf(event)
+        // 2.x ends the step with "Step interrupted" when a permission is refused.
+        // That is the user's own decision taking effect, not an error to show them.
+        if (failure && rejected && /interrupt/i.test(failure)) break
         if (failure) throw new Error(failure)
         yield* eventChunks(event, sessionId)
-        if (event.type === 'session.idle' && event.data?.sessionID === sessionId) break
+        // 2.x closes a turn with `session.execution.succeeded`; 1.x used `session.idle`.
+        const ended = event.type === 'session.idle' || event.type === 'session.execution.succeeded'
+        if (ended && event.data?.sessionID === sessionId) break
       }
     } finally {
       if (req.signal.aborted) await interruptSession(server.baseUrl, headers, sessionId)

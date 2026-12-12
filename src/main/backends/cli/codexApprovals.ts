@@ -41,6 +41,11 @@ export function approvalResponse(
 ): unknown {
   if (method.includes('permissions')) return permissionsResponse(params, decision)
 
+  // `McpServerElicitationRequestResponse`: an action, not a decision.
+  if (method.includes('elicitation')) {
+    return decision === 'reject' ? { action: 'decline' } : { action: 'accept', content: {} }
+  }
+
   if (method === 'execCommandApproval' || method === 'applyPatchApproval') {
     if (decision === 'approve') return { decision: 'approved' }
     if (decision === 'approve-always') return { decision: 'approved_for_session' }
@@ -94,10 +99,31 @@ export function describeApproval(
     return describeFileChange(p, items)
   }
   if (method.includes('permissions')) return describePermissions(p)
+  if (method.includes('elicitation')) return describeElicitation(p)
   if (method.includes('commandExecution') || method === 'execCommandApproval') {
     return describeCommand(p, items)
   }
   return null
+}
+
+/**
+ * An MCP server asking the user something through Codex — in practice, whether
+ * a tool call may go ahead. Only a bare yes/no can be answered from an approval
+ * card: a form that wants fields, or a URL to open, is refused rather than
+ * accepted with made-up input.
+ */
+function describeElicitation(p: Record<string, unknown>): BackendApproval | null {
+  const server = str(p.serverName)
+  const message = str(p.message)
+  if (!server || !message || p.mode === 'url') return null
+  const schema = isPlainObject(p.requestedSchema) ? p.requestedSchema : {}
+  if (isPlainObject(schema.properties) && Object.keys(schema.properties).length > 0) return null
+  return {
+    kind: 'mcp',
+    summary: `Codex wants to use the MCP server "${server}"`,
+    detail: message,
+    target: `${server} ${message}`
+  }
 }
 
 function describeCommand(
